@@ -4,6 +4,7 @@
 #include<vector>
 #include<string>
 #include<unordered_map>
+#include<set>
 #include<climits>
 
 using namespace std;
@@ -76,7 +77,13 @@ int main(int argc, char* argv[])
     b:2}
     then the best rearrangement is "rrbbyy", we visit all the 'r' first, then after visiting all 'r's, from the last 'r', visit the furthest color. 
     Which is 'b', repeat -- visit all 'b's --, then from the last 'b' visit the next furthest color, which is 'y', repeat.
+
+
+    idea to "build" out the sequence without having to build it out:
+    start with 'r', find the furthest color 'r' can travel to, say 'v', then from 'v' what is the furthest color from 'v', excludeing 'r', and 'v'.
+    Say it is 'b', then we repeat until we have only one color left.
     */
+
     distance = {};
     unordered_map<char, int> colorOccuranceMap {};
     for (const char& color : robotProgram)  // count color occurances
@@ -95,8 +102,7 @@ int main(int argc, char* argv[])
         cout << "---end---" << endl;
     }
 
-    robotPosInt = 0;
-    // loop through each color and compute the distance: travelling from and to all the same colors represented by `robotCharPos`
+    // loop through each color and compute the distance: travelling to and from self colors
     for (const auto& [color, occurances] : colorOccuranceMap)
     {
         if (occurances == 1)    // skip colors occuring once.
@@ -104,42 +110,50 @@ int main(int argc, char* argv[])
         distance += (recurringPatternSize * (occurances - 1));
     }
 
-    debug && cout << "distance: " << distance << endl;
+    // greedly find the furthest color from the current color
+    set<char> consideredColors {};
+    consideredColors.insert('r');   // we start at 'r'
 
-    int minDistanceAdded = INT_MAX; // record the lowest distance added
-    // loop through each color and compute the distance: travelling from one color to the next furthest color (ex. if reoccuring pattern is "roygbv", then from color 'y' the next furthest will be 'o' (if it doesn't exist, then 'r', etc.))
-    for (int i = 0; i < recurringPatternSize; ++i)
+    // Returns a pair<the distance from candidate color to furthest color available, index of the furthest color>
+    auto getFurthestColorDistance = [&recurringPatternSize, &recurringPattern, &debug, &colorOccuranceMap, &consideredColors](const int& candidateIdx) -> pair<int, int>
     {
-        int occurance = colorOccuranceMap[recurringPattern[i]];
-        if (occurance == 0) // skip colors that don't appear
-            continue;
-        
-        // find the furthest color from the current position
         for (int offset = recurringPatternSize - 1; offset > 0; --offset)
         {
-            char candidate = recurringPattern[(i + offset) % 6];
-            if (colorOccuranceMap[candidate] > 0)
+            int candidateIndex = (candidateIdx + offset) % recurringPatternSize;
+            char candidate = recurringPattern[candidateIndex];
+            if (colorOccuranceMap[candidate] > 0 && consideredColors.count(candidate) == 0)
             {
                 if (debug)
                 {
-                    cout << "current char: " << recurringPattern[i] << endl;
+                    cout << "curr char: " << recurringPattern[candidateIdx] << endl;
                     cout << "furthest char: " << candidate << endl;
-                    cout << "adding [" << offset << "] | (old) distance: " << distance << endl;
+                    cout << "\tdistance from curr to furthest: " << offset << endl;
                 }
 
-                minDistanceAdded = min(minDistanceAdded, offset);
-                distance += offset;
-                debug && cout << "\t(new) distance: " << distance << endl;
-
-                break;
+                consideredColors.insert(candidate);
+                return make_pair(offset, candidateIndex);
             }
         }
-    }
 
-    // remove the lowest distance added
-    distance -= minDistanceAdded;
+        return {0, -1};
+    };
+
+    count = 0;  // counting the number of colors we've visited
+    int candidateColorIdx = 0;   // the color we are considering
+    for (;count < recurringPatternSize - 1; ++count)
+    {
+        auto [furthestDistance, furthestCharIndex] = getFurthestColorDistance(candidateColorIdx);
+        distance += furthestDistance;
+
+        if (furthestCharIndex == -1)
+        {
+            debug && cout << "somethin happened as intended :)" << endl;
+            break;
+        }
+        // set new
+        candidateColorIdx = furthestCharIndex;
+    }
     
     cout << "what distance would the rearranged program cause the robot to travel?\nANSWER: " << distance << endl;
-
     return 0;
 }
