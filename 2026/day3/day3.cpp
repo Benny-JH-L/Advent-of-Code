@@ -25,7 +25,7 @@ bool validateTreeMap(vector<vector<char>*>& treeVec, int& error_code)
         {
             debug && cout << width << endl;
             debug && cout << (*treesPtr)[0] << endl;
-            
+
             error_code = invalidMapSize;
             return false;
         }
@@ -122,9 +122,9 @@ int main(int argc, char* argv[])
                         break;
                     
                     isSquare = true;
-                    isSquare = isSquare && (treeLine[col + squareSize] == '#');                         // top right corner
-                    isSquare = isSquare && ((*forestVec[row + squareSize])[col] == '#');                // bottom left corner 
-                    isSquare = isSquare && ((*forestVec[row + squareSize])[col + squareSize] == '#');   // bottom right corner
+                    isSquare &= (treeLine[col + squareSize] == '#');                         // top right corner
+                    isSquare &= ((*forestVec[row + squareSize])[col] == '#');                // bottom left corner 
+                    isSquare &= ((*forestVec[row + squareSize])[col + squareSize] == '#');   // bottom right corner
 
                     if (isSquare)
                         ++squareCount;
