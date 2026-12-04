@@ -1,0 +1,6 @@
+#.#.#
+.....
+#.#.#
+.....
+#.#.#
+- expected 5 (four small and one large)
