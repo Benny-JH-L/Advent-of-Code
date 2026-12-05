@@ -15,10 +15,10 @@ static char delimiter = '-';
 /// @param instruction 
 /// @param barcode 
 /// @param barcodeColors 
-/// @param minSz 
+/// @param minSz  
 void findSmallestInstructionSize(const string& instruction, const string& barcode, const set<char>& barcodeColors, int& minSz)
 {
-    auto isValidInstruction = [](const string& instruction, const string& barcodeStr) -> bool
+    auto isValidInstruction = [](const string& instruction, const string& barcodeStr, int& indexFailedAt) -> bool
     {
         int instructionSz = instruction.size();
         
@@ -31,27 +31,40 @@ void findSmallestInstructionSize(const string& instruction, const string& barcod
                 continue;
 
             if (barcodeStr[i] != instruction[i % instructionSz])
+            {
+                indexFailedAt = i;
                 return false;
+            }
         }
 
         return true;
     };
-
+    
     // stop building this instruction
-    if (instruction.size() > barcode.size())
+    if (instruction.size() + 1 > barcode.size())
         return;
     
     for (auto it = barcodeColors.cbegin(); it != barcodeColors.end(); ++it)
     {
         string newInstruction = instruction + *it;
-        
+
         // check if the instruction is valid for the barcode
-        if(isValidInstruction(newInstruction, barcode))
+        int indexFailedAt = INT_MAX;
+        if(isValidInstruction(newInstruction, barcode, indexFailedAt) && (int)newInstruction.size() < minSz)
         {
             minSz = min(minSz, (int)newInstruction.size()); // update min instruction size
+            debug && cout << "\tsmallest instruction: " << newInstruction << " | size: " << newInstruction.size() << endl;
             break;  // stop adding to this instruction pattern
         }
 
+        // debug && cout << "newInst: " << newInstruction << endl;
+        // debug && cout << "barcode: " << barcode << endl;
+        // debug && cout << "fail at: " << indexFailedAt << endl;
+
+        // if this is true, somewhere in the first 'x' colors in `newInstruction` failed when compared to `barcode`.
+        // ex. barcode = "rroo???",  newInstruction = "y", failed at 'y', don't keep building this instruction
+        if (indexFailedAt < newInstruction.size())
+            continue;
         findSmallestInstructionSize(newInstruction, barcode, barcodeColors, minSz);
     }
     
@@ -99,6 +112,17 @@ int main(int argc, char*argv[])
         return true;
     };
 
+    auto updateBarcodeColors = [&barcodeColors](const string& barcodeStr)
+    {
+        // record the colors that appear in the barcode
+        for (int i = barcodeStr.size() - 1; i >= 0; --i)
+        {
+            const char& color = barcodeStr[i];
+            if (color != '?')
+                barcodeColors.insert(color);
+        }
+    };
+
     while (getline(fileInput, barcodeStr))
     {
         if (barcodeStr[0] == delimiter)
@@ -108,12 +132,7 @@ int main(int argc, char*argv[])
         debug && cout << "Barcode: " << barcodeStr << endl;
 
         // record the colors that appear in the barcode
-        for (int i = barcodeStr.size() - 1; i >= 0; --i)
-        {
-            const char& color = barcodeStr[i];
-            if (color != '?')
-                barcodeColors.insert(color);
-        }
+        updateBarcodeColors(barcodeStr);
         debug && printBarcodeColors();
 
         // no colors mean only '?', instruction of size 1 is required.
@@ -131,7 +150,40 @@ int main(int argc, char*argv[])
         debug && cout << "\tInstructions required: " << minSz << endl;
     }
 
-    cout << "What is the total number of required instructions?\nANSWER: " << totalInstructions << endl;
+    cout << "(Part 1) What is the total number of required instructions?\nANSWER: " << totalInstructions << endl << endl;
+
+    barcodeColors.clear();
+    barcodeStr.clear();
+
+    // reopen the file from the begining
+    fileInput.clear();
+    fileInput.close();
+    fileInput.open(argv[1]);
+
+    string tmpStr {};
+    
+    // build the long barcode
+    while (getline(fileInput, tmpStr))
+    {
+        if (tmpStr[0] == delimiter)
+            break;
+        
+        barcodeStr += tmpStr;
+        // debug && cout << barcodeStr << endl; 
+        updateBarcodeColors(tmpStr);
+    }
+
+    if (debug)
+    {
+        cout << "(part 2) barcode: " << barcodeStr << endl;
+        printBarcodeColors();
+    }
+
+    string instruction {};
+    int minSz = INT_MAX;
+    findSmallestInstructionSize(instruction, barcodeStr, barcodeColors, minSz);
+
+    cout << "(Part 2) What is the total number of required instructions?\nANSWER: " << minSz << endl;
 
     return 0;
 }
