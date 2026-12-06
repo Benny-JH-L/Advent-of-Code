@@ -1,0 +1,4 @@
+[/2] [*8] [3] [oct] [1->9] [4] [bksp] [0->9] [*6]
+- 
+Part 1: Answer is 18827
+Part 2: Answer is 
