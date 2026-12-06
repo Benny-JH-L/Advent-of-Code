@@ -1,2 +1,4 @@
 [9] [*9] [/2] [1->9] [oct] [bksp]
-- expected 4268
+- 
+Part 1: expected 4268
+Part 1: expected 35332647
