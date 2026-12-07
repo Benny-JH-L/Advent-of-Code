@@ -1,0 +1,18 @@
+A is at 10606,13707
+B is +17,-161 from A
+C is -91,+60 from D
+E is at 10379,13888
+G is +0,-0 from H
+SHOVEL is between F and C
+F is at 9960,13817
+D is between E and B
+-
+Part 1: SHOVEL is at 10185,13797
+You can find the SHOVEL by following the instructions as necessary:
+    SHOVEL is between F and C. F is at 9960,13817, but C is unknown.
+    C is -91,+60 from D, but the location of D is unknown.
+    D is between E (at 10379,13888) and B (unknown).
+    B is +17,-161 from A (which is at 10606,13707). So, B must be at 10623,13546.
+    Now that B and E are known, D must be exactly halfway between them at 10501,13717.
+    That means C must be at 10410,13777 (-91,+60 from D).
+    Since SHOVEL is exactly halfway between F (9960,13817) and C, SHOVEL must be at 10185,13797.
