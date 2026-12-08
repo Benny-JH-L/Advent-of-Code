@@ -7,6 +7,8 @@
 #include<set>
 #include<climits>
 #include<cmath>
+#include<any>
+#include<algorithm>
 
 #define knownLocMap unordered_map<string, pair<int, int>>
 #define offsetLocMap unordered_map<string, pair<string, pair<int, int>>>
@@ -17,6 +19,245 @@ using namespace std;
 
 static bool debug = false;
 static const char delimeter = '-';
+
+enum class ConstraintParseSetting 
+{
+    NONE,
+    from,
+    betweem
+};
+
+pair<int,int> static operator+ (const pair<int,int>& coord1, const pair<int,int>& coord2)
+{
+    return {coord1.first + coord2.first, coord1.second + coord2.second};
+}
+
+pair<int,int> static operator- (const pair<int,int>& coord1, const pair<int,int>& coord2)
+{
+    return {coord1.first - coord2.first, coord1.second - coord2.second};
+}
+
+pair<int,int> static operator* (const pair<int,int>& coord, const int scaler)
+{
+    return {coord.first * scaler, coord.second * scaler};
+}
+
+pair<int,int> static operator/ (const pair<int,int>& coord, const int scaler)
+{
+    return {floor(coord.first / scaler), floor(coord.second / scaler)};
+}
+
+string static coordToStr(const pair<int,int>& coord)
+{
+    return "(" + to_string(coord.first) + "," + to_string(coord.second) + ")";
+}
+
+int part2(const string& fileName, knownLocMap& knownLocations, const string TARGET)
+{
+    ifstream inputFile(fileName);
+    string tmpLine {};
+    vector<string> lines {};
+
+    while (getline(inputFile, tmpLine))
+    {
+        if (tmpLine.empty())
+            break;
+        if (tmpLine[0] == delimeter)
+            break;
+        lines.push_back(tmpLine);
+    }
+    inputFile.close();
+    inputFile.clear();
+
+
+    auto isUnknown = [&knownLocations](const string& location, string& setUnknownLoc)
+    {
+        if (!knownLocations.count(location))
+        {
+            setUnknownLoc = location;
+            return true;
+        }
+
+        return false;
+    };
+
+    // could implement a cache for the parsed result...
+    unordered_map<string, pair<string, pair<string, any>>> parseConstraintCache {};
+    auto parseConstraint = [&parseConstraintCache](const string& constraint, ConstraintParseSetting setting) -> pair<string, pair<string, any>>
+    {
+        if (setting == ConstraintParseSetting::NONE)
+        {
+            cout << "Error: invalid parsing setting" << endl;
+            return {};
+        }
+
+        if (parseConstraintCache.count(constraint))
+            return parseConstraintCache[constraint];
+
+        string xLoc {}, yLoc {};
+        any thirdElem {};   // could either be a string `zLoc` or a pair<int,int>
+        
+        vector<string> parsedResult {};
+        int spaceLoc {}, commaLoc {}, subStrStart = 0;
+        string strToAdd {};
+        do 
+        {
+            spaceLoc = constraint.find(' ', subStrStart);
+            commaLoc = constraint.find(',', subStrStart);
+
+            // debug && cout << endl << s << endl;
+            // cout << "subStrStart: " << subStrStart << endl;
+            // cout << "spaceLoc: " << spaceLoc << endl;
+            // cout << "commaLoc: " << commaLoc << endl;
+
+            if ((commaLoc == string::npos && spaceLoc != string::npos) || (spaceLoc != string::npos && spaceLoc < commaLoc))
+            {
+                strToAdd = constraint.substr(subStrStart, spaceLoc - subStrStart);
+                parsedResult.push_back(strToAdd);
+                // cout << "added: " << strToAdd << endl;
+                subStrStart = spaceLoc + 1;
+            }
+            else if (commaLoc != string::npos)
+            {
+                strToAdd = constraint.substr(subStrStart, commaLoc - subStrStart);
+                parsedResult.push_back(strToAdd);
+                // cout << "added: " << strToAdd << endl;
+                subStrStart = commaLoc + 1;
+            }
+        }
+        while (spaceLoc != string::npos || commaLoc != string::npos);
+        parsedResult.push_back(constraint.substr(subStrStart));
+
+
+        if (setting == ConstraintParseSetting::from)
+        {
+            xLoc = parsedResult[0];
+            yLoc = parsedResult[parsedResult.size() - 1];
+            thirdElem = make_pair(stoi(parsedResult[2]), stoi(parsedResult[3]));
+        }
+        else if (setting == ConstraintParseSetting::betweem)
+        {
+            xLoc = parsedResult[0];
+            yLoc = parsedResult[3];
+            thirdElem = parsedResult[parsedResult.size() - 1];
+        }
+
+        parseConstraintCache[constraint] = {xLoc, {yLoc, thirdElem}};
+        return {xLoc, {yLoc, thirdElem}};
+    };
+
+    auto isSolvable = [&parseConstraint, &knownLocations](const string& constraint, ConstraintParseSetting& setType) -> int
+    {
+        if (constraint.find("between") != string::npos)
+            setType = ConstraintParseSetting::betweem;
+        else if (constraint.find("from") != string::npos)
+            setType = ConstraintParseSetting::from;
+        else
+            return 0;
+        
+        int unknowns = 0;
+        const auto& [xLoc, pair] = parseConstraint(constraint, setType);
+        if (!knownLocations.count(xLoc))
+            ++unknowns;
+        if (!knownLocations.count(pair.first))
+            ++unknowns;
+        if (pair.second.type() == typeid(string) && !knownLocations.count(any_cast<string>(pair.second)))    // check if the 3rd element is a string, then it is a location, check if its coordinate is known
+            ++unknowns;
+        return unknowns;
+    };
+    
+    bool progressMade = true;
+    vector<string> updatedLines {};
+    vector<int> removeIndex {}; // remove lines at index
+    while (!knownLocations.count(TARGET) && progressMade)
+    {
+        progressMade = false;
+        removeIndex.clear();
+
+        string constraint {};
+        ConstraintParseSetting type {};
+        int code {};
+        for (int idx = lines.size() - 1; idx >= 0; --idx)
+        {
+            constraint = lines[idx];
+            type = ConstraintParseSetting::NONE;
+
+            code = isSolvable(constraint, type);
+            
+            if (!code)
+            {
+                removeIndex.push_back(idx);
+                continue;
+            }
+            if (code != 1)
+                continue;
+            
+            string unknownLocation {};
+            pair<int,int> computedLocation {INT_MAX, INT_MAX};
+
+            if (type == ConstraintParseSetting::from) // -> x = y + offset || y = x - offset
+            {
+                const auto& [xLoc, pair] = parseConstraint(constraint, type);
+                const auto& [yLoc, any] = pair;
+                auto offsetCoord = any_cast<std::pair<int,int>>(any);
+
+                if (isUnknown(xLoc, unknownLocation))
+                    computedLocation = knownLocations[yLoc] + offsetCoord;
+                else if (isUnknown(yLoc, unknownLocation))
+                    computedLocation = knownLocations[xLoc] - offsetCoord;
+            }
+            else if (type == ConstraintParseSetting::betweem) // -> x = (y + z) / 2 || y = (x*2) - z || z = (x*2) - y
+            {
+                const auto& [xLoc, p] = parseConstraint(constraint, type);
+                const auto& [yLoc, any] = p;
+                auto zLoc = any_cast<string>(any);
+
+                if (isUnknown(xLoc, unknownLocation))
+                    computedLocation = (knownLocations[yLoc] + knownLocations[zLoc]) / 2;
+                else if (isUnknown(yLoc, unknownLocation))
+                    computedLocation = (knownLocations[xLoc] * 2) - knownLocations[zLoc];
+                else if (isUnknown(zLoc, unknownLocation))
+                    computedLocation = (knownLocations[xLoc] * 2) - knownLocations[yLoc];
+            }
+
+            if (!unknownLocation.empty())
+            {
+                progressMade = true;
+                knownLocations[unknownLocation] = computedLocation;
+                removeIndex.push_back(idx);
+            }
+        }
+
+        updatedLines.clear();
+        for (int r = lines.size() - 1; r >= 0; --r)
+        {
+            if (!count(removeIndex.begin(), removeIndex.end(), r))
+                updatedLines.push_back(lines[r]);
+        }
+        lines.clear();
+        lines = updatedLines;
+    }
+
+    if (!knownLocations.count(TARGET))
+    {
+        if (debug)
+        {
+            cout << "Constraints couldn't compute:\n";
+            for (auto& line : lines)
+                cout << line << endl;
+            
+            cout << "\n---\nConstraints COULD compute:\n";
+            for (const auto& [loc, coord] : knownLocations)
+                cout << loc << ": " << coordToStr(coord) << endl;
+        }
+
+        cout << "Could not find ["<<TARGET<<"] coordinates..." << endl; 
+        return -1;
+    }
+
+    cout << "(Part 2) What are the coordinates of the X?\nANSWER: " << coordToStr(knownLocations[TARGET]) << endl;
+    return 0;
+}
 
 /// @brief Splits the string `s` by ' ' and ',' (spaces and commas). Then puts the separated words in the `output` vector.
 /// @param s 
@@ -56,19 +297,14 @@ void split(const string& s, vector<string>& output)
 
     output.push_back(s.substr(subStrStart));
 
-    if (debug)
-    {
-        cout << "[";
-        for (const string& str : output)
-            cout << "\""<<str<<"\"" << ", ";
-        cout << "]" << endl;
-    }
+    // if (debug)
+    // {
+    //     cout << "[";
+    //     for (const string& str : output)
+    //         cout << "\""<<str<<"\"" << ", ";
+    //     cout << "]" << endl;
+    // }
 
-}
-
-string coordToStr(const pair<int,int>& coord)
-{
-    return "(" + to_string(coord.first) + "," + to_string(coord.second) + ")";
 }
 
 void getLocation(knownLocMap& knownLocations, offsetLocMap& offsetLocations, betweenLocMap& betweenLocations, const string locationOf, pair<int,int>& outputCoords)
@@ -195,7 +431,9 @@ int main(int argc, char*argv[])
     - ST = (DDKQQ + KBQSRN) / 2
     - DDKQQ = 2*ST - KBQSRN
 
-
+    */
+    
+    /*
     PART 2 Idea:
     One map to record location's coordinates, call this `knownLocations`
         form: {location: [x,y]}
@@ -226,7 +464,7 @@ int main(int argc, char*argv[])
             - sets the `type` that indicates a offset or between operation
             
             if (!code)
-                removeIndex.add(i)
+                removeIndex.add(idx)
                 continue
             if (code == 2)
                 continue
@@ -264,6 +502,7 @@ int main(int argc, char*argv[])
         for (int r = lines.size() - 1; r >= 0; --r)
             if r is not in removeIndex
                 updatedLines.add(lines[r])
+        lines = updatedLines
 
     if (TARGET is not in knownLocations)
         report something went wrong
@@ -309,7 +548,7 @@ int main(int argc, char*argv[])
             {
                 const auto& [aliasLoc, _] = offsetLocations[currLocation];  // original location entry
                 aliasLocMap[aliasLoc].insert(offsetLoc);                    // map `offsetLoc` to be ana alias of `aliasLoc`
-                cout << "alias: [" << currLocation << "]" << endl;
+                // cout << "alias: [" << currLocation << "]" << endl;
             }
         }
         // check if this location is between another location
@@ -324,7 +563,7 @@ int main(int argc, char*argv[])
                 const auto& [aliasA, aliasB] = betweenLocations[currLocation];  // get the original entries
                 aliasLocMap[aliasA].insert(locA);
                 aliasLocMap[aliasB].insert(locB);
-                cout << "alias: [" << currLocation << "]" << endl;
+                // cout << "alias: [" << currLocation << "]" << endl;
             }
         }
         // otherwise it is a known location
@@ -335,6 +574,8 @@ int main(int argc, char*argv[])
             // there should be no alias for known locations
         }
     }
+    inputFile.clear();
+    inputFile.close();
 
     // remove self references
     for (auto& [location, aliasSet] : aliasLocMap)
@@ -345,8 +586,7 @@ int main(int argc, char*argv[])
     getLocation(knownLocations, offsetLocations, betweenLocations, "SHOVEL", coordinates);
     cout << "(Part 1) What are the coordinates of the SHOVEL?\nANSWER: " << coordToStr(coordinates) << endl;
 
-    getLocation(knownLocations, offsetLocations, betweenLocations, "X", coordinates);
-    cout << "(Part 2) What are the coordinates of the X?\nANSWER: " << coordToStr(coordinates) << endl;
+    part2(argv[1], knownLocations, "X");
 
     return 0;    
 }
